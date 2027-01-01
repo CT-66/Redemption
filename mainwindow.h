@@ -144,6 +144,10 @@ private:
         return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                + "/Redemption/settings.ini";
     }
+    static QString statePath() {
+        return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+               + "/Redemption/state.ini";
+    }
     QString musicRootPath() const;
     void setMusicLibraryRoot(const QString &path);
     void startSearchIndexBuild();
@@ -151,6 +155,12 @@ private:
     void flashLabel(QWidget *label, const QString &text);
 
     void playFromPath(const QString &path);
+    void savePlaybackState();
+    void restorePlaybackState();
+    void applyRestoredPosition(double duration);
+    bool m_rememberState = false;
+    QString m_restoreTrack;
+    double m_restorePosition = 0.0;
 
     MprisPlayer *m_mpris = nullptr;
 

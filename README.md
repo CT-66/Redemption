@@ -26,6 +26,7 @@ no playlists to manage, no library to import, just your music and your folders.
 - **Loop modes** — loop a single track, directory, specific directory recursively or the full library
 - **Shuffle modes** — shuffle a single directory, or all your music
 - **Play Next** — temporarily play an arbitrary song and return to the original location once it's completed
+- **Track Persistence** — Remember the last played track and position
 - **MPRIS2** — full media key support and taskbar integration
 - **Search** — fast async search across your entire library
 - **Metadata editor** — edit tags directly from the player
@@ -127,7 +128,7 @@ not currently planned.
 ## Planned
 
 - [x] Configurable root music path
-- [ ] Remember last played track and position
+- [x] Remember last played track and position
 - [ ] Loop/shuffle state persistence
 - [ ] Bookmarks/favorites
 - [ ] Configurable keyboard shortcuts

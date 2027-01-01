@@ -68,6 +68,9 @@ public:
         m_gapless = new QCheckBox("Gapless playback");
         m_gapless->setChecked(settings.value("playback/gapless", true).toBool());
 
+        m_rememberState = new QCheckBox("Remember last played track and position");
+        m_rememberState->setChecked(settings.value("playback/rememberState", false).toBool());
+
         m_replaygain = new QComboBox();
         m_replaygain->addItems({"Off", "Track", "Album"});
         QString rg = settings.value("playback/replaygain", "track").toString();
@@ -145,6 +148,8 @@ public:
         layout->addWidget(new QLabel("Playback:"));
         layout->addWidget(m_gapless);
         layout->addSpacing(12);
+        layout->addWidget(m_rememberState);
+        layout->addSpacing(12);
         layout->addWidget(rgLabel);
         layout->addWidget(m_replaygain);
         layout->addSpacing(12);
@@ -162,6 +167,7 @@ public:
     QFont selectedFont() const { return m_fontCombo->currentFont(); }
     int selectedFontSize() const { return m_fontSize->value(); }
     bool gapless() const { return m_gapless->isChecked(); }
+    bool rememberState() const { return m_rememberState->isChecked(); }
     QString replaygain() const {
         switch (m_replaygain->currentIndex()) {
         case 0: return "no";
@@ -184,6 +190,7 @@ private:
     QFontComboBox *m_fontCombo = nullptr;
     QSpinBox *m_fontSize = nullptr;
     QCheckBox *m_gapless = nullptr;
+    QCheckBox *m_rememberState = nullptr;
     QComboBox *m_replaygain = nullptr;
     QCheckBox *m_showQueue = nullptr;
     QCheckBox *m_ambientMode = nullptr;

@@ -35,6 +35,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_mpris, &MprisPlayer::shuffleRequested,
             this, &MainWindow::onMprisShuffleRequested);
 
+    connect(qApp, &QCoreApplication::aboutToQuit,
+            this, &MainWindow::savePlaybackState);
+
 
     QSettings kdeglobals(QDir::homePath() + "/.config/kdeglobals", QSettings::IniFormat);
     QString iconTheme = kdeglobals.value("Icons/Theme", "breeze").toString();
@@ -121,6 +124,8 @@ MainWindow::MainWindow(QWidget *parent)
         m_model->startMetadataLoading();
     });
         setControlsEnabled(false);
+
+    restorePlaybackState();
 
 }
 
@@ -1505,6 +1510,8 @@ void MainWindow::applySettings()
     mpv_set_option_string(m_engine->mpvHandle(),
         "gapless-audio", gapless ? "yes" : "no");
 
+    m_rememberState = settings.value("playback/rememberState", false).toBool();
+
     QString replaygain = settings.value("playback/replaygain", "track").toString();
     mpv_set_option_string(m_engine->mpvHandle(),
         "replaygain", replaygain.toUtf8().constData());
@@ -1534,11 +1541,13 @@ void MainWindow::onSettingsClicked()
         settings.setValue("treeview/clean", dialog.cleanTree());
         settings.setValue("treeview/singleclick", dialog.singleClickExpand());
         settings.setValue("playback/gapless", dialog.gapless());
+        settings.setValue("playback/rememberState", dialog.rememberState());
         settings.setValue("playback/replaygain", dialog.replaygain());
         settings.setValue("ui/showQueue", dialog.showQueue());
         settings.setValue("ui/ambientMode", dialog.ambientMode());
         settings.setValue("font/family", dialog.selectedFont().family());
         settings.setValue("font/size", dialog.selectedFontSize());
+        settings.sync();
         applySettings();
         if (dialog.musicPath() != oldRoot)
             setMusicLibraryRoot(dialog.musicPath());
@@ -2413,6 +2422,74 @@ void MainWindow::onTitleClicked()
 void MainWindow::onArtistClicked()
 {
     flashLabel(m_artistLabel, m_artistLabel->text());
+}
+
+void MainWindow::savePlaybackState()
+{
+    if (!m_rememberState)
+        return;
+
+    const QString track = m_engine->currentTrack();
+    if (track.isEmpty() || !QFile::exists(track))
+        return;
+
+    double pos = 0.0;
+    mpv_get_property(m_engine->mpvHandle(), "time-pos", MPV_FORMAT_DOUBLE, &pos);
+    if (pos < 0.0)
+        pos = 0.0;
+
+    QDir().mkpath(QFileInfo(statePath()).absolutePath());
+    QSettings state(statePath(), QSettings::IniFormat);
+    state.setValue("playback/lastTrack", track);
+    state.setValue("playback/lastPosition", pos);
+    state.sync();
+}
+
+void MainWindow::restorePlaybackState()
+{
+    if (!m_rememberState)
+        return;
+
+    QSettings state(statePath(), QSettings::IniFormat);
+    const QString track = state.value("playback/lastTrack").toString();
+    const double pos = state.value("playback/lastPosition", 0.0).toDouble();
+    if (track.isEmpty() || !QFile::exists(track))
+        return;
+    if (!m_model->indexForPath(track).isValid())
+        return;
+
+    m_restoreTrack = track;
+    m_restorePosition = qMax(0.0, pos);
+    connect(m_engine, &PlaybackEngine::durationChanged,
+            this, &MainWindow::applyRestoredPosition, Qt::UniqueConnection);
+
+    playFromPath(track);
+    m_engine->pause();
+}
+
+void MainWindow::applyRestoredPosition(double duration)
+{
+    if (m_restoreTrack.isEmpty())
+        return;
+
+    if (m_engine->currentTrack() != m_restoreTrack) {
+        m_restoreTrack.clear();
+        disconnect(m_engine, &PlaybackEngine::durationChanged,
+                   this, &MainWindow::applyRestoredPosition);
+        return;
+    }
+
+    if (m_restorePosition > 0.0 && duration > 0.0) {
+        const double seekTo = qMin(m_restorePosition, duration);
+        const QByteArray ba = QString::number(seekTo, 'f', 2).toUtf8();
+        const char *args[] = {"seek", ba.constData(), "absolute", nullptr};
+        mpv_command(m_engine->mpvHandle(), args);
+    }
+
+    m_restoreTrack.clear();
+    m_restorePosition = 0.0;
+    disconnect(m_engine, &PlaybackEngine::durationChanged,
+               this, &MainWindow::applyRestoredPosition);
 }
 
 void MainWindow::playFromPath(const QString &path)
