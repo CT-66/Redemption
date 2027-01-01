@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file>images/fallback.jpg</file>
+        <file>Redemption.svg</file>
     </qresource>
 </RCC>

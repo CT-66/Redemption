@@ -15,7 +15,7 @@ MprisPlayer::MprisPlayer(PlaybackEngine *engine, QObject *parent)
     new MprisPlayerAdaptor(this, engine);
 
     QDBusConnection dbus = QDBusConnection::sessionBus();
-    dbus.registerService("org.mpris.MediaPlayer2.redemption");
+    dbus.registerService("org.mpris.MediaPlayer2.Redemption");
     dbus.registerObject("/org/mpris/MediaPlayer2", this);
 
     m_positionTimer = new QTimer(this);

@@ -125,6 +125,7 @@ MainWindow::~MainWindow() {}
 void MainWindow::setupUi()
 {
     setWindowTitle("Redemption");
+    setWindowIcon(QIcon::fromTheme("Redemption", QIcon(":/Redemption.svg")));
     resize(900, 600);
 
     // --- file browser (top) ---

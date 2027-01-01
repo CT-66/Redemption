@@ -38,6 +38,7 @@ class MprisRootAdaptor : public QDBusAbstractAdaptor
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2")
     Q_PROPERTY(QString Identity READ identity)
+    Q_PROPERTY(QString DesktopEntry READ desktopEntry)
     Q_PROPERTY(bool CanQuit READ canQuit)
     Q_PROPERTY(bool CanRaise READ canRaise)
     Q_PROPERTY(bool HasTrackList READ hasTrackList)
@@ -48,6 +49,7 @@ public:
     explicit MprisRootAdaptor(MprisPlayer *parent);
 
     QString identity() const { return "Redemption"; }
+    QString desktopEntry() const { return "Redemption"; }
     bool canQuit() const { return true; }
     bool canRaise() const { return false; }
     bool hasTrackList() const { return false; }

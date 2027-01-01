@@ -46,8 +46,8 @@ UI_DIR = build/ui
 
 target.path = /usr/bin
 desktop.path = /usr/share/applications
-desktop.files = redemption.desktop
+desktop.files = Redemption.desktop
 icon.path = /usr/share/icons/hicolor/scalable/apps
-icon.files = redemption.svg
+icon.files = Redemption.svg
 
 INSTALLS += target desktop icon

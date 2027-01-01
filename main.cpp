@@ -39,6 +39,7 @@ int main(int argc, char *argv[])
 
     QApplication::setOrganizationName("Redemption");
     QApplication::setApplicationName("Redemption");
+    QGuiApplication::setDesktopFileName("Redemption");
 
     QDir().mkpath(QStandardPaths::writableLocation(
         QStandardPaths::GenericConfigLocation) + "/Redemption");
