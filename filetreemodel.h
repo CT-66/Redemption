@@ -67,6 +67,7 @@ public:
     void setShuffleState(int shuffleMode, const QString &shufflePath);
 
     void startMetadataLoading();
+    void reloadMetadata(const QString &path);
 
     void setTreeView(QTreeView *view) { m_treeView = view; }
 

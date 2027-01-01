@@ -2280,7 +2280,38 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
 
         connect(infoAction, &QAction::triggered, this, [this, node]() {
             MetadataDialog dialog(node->path, this);
-            dialog.exec();
+            if (dialog.exec() == QDialog::Accepted) {
+                m_model->reloadMetadata(node->path);
+
+                TrackMetadata meta = MetadataReader::read(node->path);
+                for (auto &r : m_searchIndex) {
+                    if (r.path == node->path) {
+                        r.displayName = meta.hasTitle ? meta.title : QFileInfo(node->path).fileName();
+                        r.artist = meta.hasArtist ? meta.artist : QString();
+                        break;
+                    }
+                }
+
+                if (m_engine->currentTrack() == node->path) {
+                    updateNowPlaying(node->path);
+                    m_mpris->updateMetadata(
+                        m_titleLabel->text(),
+                        m_artistLabel->text(),
+                        node->path,
+                        m_currentCover
+                    );
+                    m_trayIcon->setToolTip("Redemption\n" +
+                        m_titleLabel->text() + " — " + m_artistLabel->text());
+                    if (m_playlistMode) {
+                        m_nowPlayingPanel->setTitle(m_titleLabel->text());
+                        m_nowPlayingPanel->setArtist(m_artistLabel->text());
+                    }
+                }
+
+                if (m_playlistMode && m_playlistView->currentDir() == QFileInfo(node->path).absolutePath()) {
+                    refreshPlaylistView(m_playlistView->currentDir());
+                }
+            }
         });
 
         connect(openDirAction, &QAction::triggered, this, [node]() {

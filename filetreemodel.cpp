@@ -161,6 +161,26 @@ void FileTreeModel::startMetadataLoading()
     m_loaderThread->start(QThread::LowPriority);
 }
 
+void FileTreeModel::reloadMetadata(const QString &path)
+{
+    FileNode *node = m_pathIndex.value(path, nullptr);
+    if (!node)
+        return;
+
+    TrackMetadata meta = MetadataReader::read(path);
+    QString title = meta.hasTitle ? meta.title : QString();
+    QString duration;
+    TagLib::FileRef f(path.toLocal8Bit().constData());
+    if (!f.isNull() && f.audioProperties()) {
+        int secs = f.audioProperties()->lengthInSeconds();
+        duration = QString("%1:%2")
+            .arg(secs / 60)
+            .arg(secs % 60, 2, 10, QChar('0'));
+    }
+
+    onMetadataReady(path, title, duration);
+}
+
 void FileTreeModel::onMetadataReady(const QString &path, const QString &title,
                                      const QString &duration)
 {
@@ -170,8 +190,9 @@ void FileTreeModel::onMetadataReady(const QString &path, const QString &title,
 
     bool changed = false;
 
-    if (!title.isEmpty() && node->displayName != title) {
-        node->displayName = title;
+    QString expectedTitle = title.isEmpty() ? QFileInfo(path).fileName() : title;
+    if (node->displayName != expectedTitle) {
+        node->displayName = expectedTitle;
         changed = true;
     }
 
