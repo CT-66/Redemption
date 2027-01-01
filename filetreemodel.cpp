@@ -401,6 +401,10 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
             return base;
         }
 
+        // temporary "play next" overlay
+        if (!m_tmpNextPath.isEmpty() && node->path == m_tmpNextPath) {
+            return QIcon::fromTheme("media-skip-forward");
+        }
         // loop track overlay
         if (m_loopMode == (int)LoopMode::Track && node->path == m_loopPath) {
             return QIcon::fromTheme("media-playlist-repeat-song");
@@ -431,4 +435,9 @@ void FileTreeModel::setShuffleState(int shuffleMode, const QString &shufflePath)
 {
     m_shuffleMode = shuffleMode;
     m_shufflePath = shufflePath;
+}
+
+void FileTreeModel::setTmpNextPath(const QString &path)
+{
+    m_tmpNextPath = path;
 }

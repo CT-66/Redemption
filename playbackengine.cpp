@@ -439,6 +439,18 @@ void PlaybackEngine::handleMpvEvents()
 
 void PlaybackEngine::handleTrackEnd()
 {
+    // temporary "play next" track finished — restore the original position
+    // and continue as if it never played
+    if (m_playNextActive) {
+        finishPlayNext();
+        return;
+    }
+
+    // pending "play next" track takes precedence over loop/shuffle
+    if (!m_playNextPath.isEmpty()) {
+        startPlayNext();
+        return;
+    }
 
     // loop track — just repeat
     if (m_loopMode == LoopMode::Track) {
@@ -520,6 +532,54 @@ void PlaybackEngine::handleTrackEnd()
 
 }
 
+void PlaybackEngine::startPlayNext()
+{
+    m_savedQueue = m_queue;
+    m_savedIndex = m_currentIndex;
+
+    const QString tmpPath = m_playNextPath;
+    m_playNextPath.clear();
+    m_playNextActive = true;
+
+    int insertAt = m_queue.size();
+    if (m_currentIndex >= 0 && m_currentIndex <= m_queue.size())
+        insertAt = m_currentIndex + 1;
+
+    m_queue.insert(insertAt, tmpPath);
+    loadTrack(insertAt);
+}
+
+bool PlaybackEngine::restorePlayNextSnapshot()
+{
+    if (!m_playNextActive)
+        return false;
+
+    const bool hasSaved = m_savedIndex >= 0 && m_savedIndex < m_savedQueue.size();
+    m_playNextActive = false;
+    if (hasSaved) {
+        m_queue = m_savedQueue;
+        m_currentIndex = m_savedIndex;
+    }
+    m_savedQueue.clear();
+    m_savedIndex = -1;
+    return hasSaved;
+}
+
+void PlaybackEngine::finishPlayNext()
+{
+    if (restorePlayNextSnapshot())
+        handleTrackEnd();
+    else
+        emit playbackFinished();
+}
+
+void PlaybackEngine::resetPlayNextState()
+{
+    m_playNextActive = false;
+    m_savedQueue.clear();
+    m_savedIndex = -1;
+}
+
 
 // void PlaybackEngine::buildShuffledQueue(const QStringList &files)
 // {
@@ -555,6 +615,7 @@ void PlaybackEngine::play(const QString &filePath)
 
 void PlaybackEngine::playQueue(const QStringList &filePaths)
 {
+    resetPlayNextState();
     m_originalQueue = filePaths;
     m_originalIndex = 0;
 
@@ -571,6 +632,7 @@ void PlaybackEngine::playQueue(const QStringList &filePaths)
 
 void PlaybackEngine::playFrom(const QStringList &filePaths, int index)
 {
+    resetPlayNextState();
     m_originalQueue = filePaths;
     m_originalIndex = index;
 
@@ -625,11 +687,18 @@ void PlaybackEngine::stop()
     mpv_command(m_mpv, args);
     m_currentIndex = -1;
     m_queue.clear();
+    m_playNextPath.clear();
+    resetPlayNextState();
 }
 
 void PlaybackEngine::next()
 {
-     m_manualTrackChange = true;
+    m_manualTrackChange = true;
+
+    // manual next while a temporary "play next" track is playing:
+    // ignore the temp track's position and continue from the master queue
+    if (m_playNextActive)
+        restorePlayNextSnapshot();
 
     if (m_loopMode == LoopMode::Track) {
         loadTrack(m_currentIndex);
@@ -698,6 +767,8 @@ void PlaybackEngine::next()
 void PlaybackEngine::previous()
 {
     m_manualTrackChange = true;
+    if (m_playNextActive)
+        restorePlayNextSnapshot();
     if (m_loopMode == LoopMode::Track) {
         loadTrack(m_currentIndex);
         return;
@@ -713,6 +784,27 @@ void PlaybackEngine::restoreQueue()
 {
     if (m_originalQueue.isEmpty())
         return;
+
+    if (m_playNextActive) {
+        // keep the temporary track playing and keep the original return
+        // position intact while rebuilding the master queue
+        const QString tmpPath = currentTrack();
+        const QString resumePath = (m_savedIndex >= 0 && m_savedIndex < m_savedQueue.size())
+            ? m_savedQueue[m_savedIndex] : QString();
+
+        m_queue = m_originalQueue;
+        int idx = m_queue.indexOf(resumePath);
+        if (idx < 0)
+            idx = qBound(0, m_originalIndex, m_queue.size() - 1);
+
+        m_savedQueue = m_queue;
+        m_savedIndex = idx;
+
+        m_queue.insert(idx + 1, tmpPath);
+        m_currentIndex = idx + 1;
+        return;
+    }
+
     QString current = currentTrack();
     m_queue = m_originalQueue;
     int idx = m_queue.indexOf(current);

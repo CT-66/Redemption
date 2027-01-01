@@ -38,6 +38,12 @@ public:
     void next();
     void previous();
 
+    // temporary "play next" track
+    void setPlayNextTrack(const QString &path) { m_playNextPath = path; }
+    void clearPlayNextTrack() { m_playNextPath.clear(); }
+    QString playNextTrack() const { return m_playNextPath; }
+    bool isPlayingPlayNext() const { return m_playNextActive; }
+
     bool wasManualChange() const { return m_manualTrackChange; }
     void clearManualChange() { m_manualTrackChange = false; }
 
@@ -118,8 +124,17 @@ private:
     QString m_loopTargetPath;
     QString m_shuffleTargetPath;
 
+    QString m_playNextPath;
+    QStringList m_savedQueue;
+    int m_savedIndex = -1;
+    bool m_playNextActive = false;
+
     void loadTrack(int index);
     void handleTrackEnd();
+    void startPlayNext();
+    void finishPlayNext();
+    void resetPlayNextState();
+    bool restorePlayNextSnapshot();
     // void buildShuffledQueue(const QStringList &files);
     void buildShuffledQueue(const QStringList &files, const QString &startWith = QString());
     QStringList collectAudioFiles(const QString &path, bool recursive = true) const;

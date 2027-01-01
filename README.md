@@ -25,6 +25,7 @@ no playlists to manage, no library to import, just your music and your folders.
   ambient blurred background, and a song list
 - **Loop modes** — loop a single track, directory, specific directory recursively or the full library
 - **Shuffle modes** — shuffle a single directory, or all your music
+- **Play Next** — temporarily play an arbitrary song and return to the original location once it's completed
 - **MPRIS2** — full media key support and taskbar integration
 - **Search** — fast async search across your entire library
 - **Metadata editor** — edit tags directly from the player

@@ -851,7 +851,13 @@ void MainWindow::onTreeItemActivated(const QModelIndex &index)
 
 void MainWindow::onTrackChanged(const QString &filePath)
 {
-    m_engine->setCurrentDirPath(QFileInfo(filePath).absolutePath());
+    const bool playingPlayNext = m_engine->isPlayingPlayNext();
+    if (!playingPlayNext)
+        m_engine->setCurrentDirPath(QFileInfo(filePath).absolutePath());
+
+    m_model->setTmpNextPath(playingPlayNext
+        ? filePath
+        : m_engine->playNextTrack());
 
     setControlsEnabled(true);
     updateNowPlaying(filePath);
@@ -881,10 +887,11 @@ void MainWindow::onTrackChanged(const QString &filePath)
     m_trayIcon->setToolTip("Redemption\n" +
         m_titleLabel->text() + " — " + m_artistLabel->text());
 
-    if (m_engine->loopMode() == LoopMode::Track)
+    if (!playingPlayNext && m_engine->loopMode() == LoopMode::Track)
         m_model->setLoopState((int)LoopMode::Track, filePath);
 
-    if (m_engine->loopMode() == LoopMode::Track && m_engine->wasManualChange()) {
+    if (!playingPlayNext && m_engine->loopMode() == LoopMode::Track &&
+        m_engine->wasManualChange()) {
         m_engine->setLoopMode(LoopMode::None);
         updateLoopIcon();
         updateButtonStates();
@@ -2265,6 +2272,28 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
             });
             menu.addSeparator();
         }
+
+        bool isPlayNext = !m_engine->playNextTrack().isEmpty() &&
+                          m_engine->playNextTrack() == node->path;
+        QAction *playNextAction = menu.addAction(
+            QIcon::fromTheme("media-skip-forward"),
+            isPlayNext ? "Remove play next" : "Play next");
+        connect(playNextAction, &QAction::triggered, this, [this, node, isPlayNext]() {
+            if (isPlayNext) {
+                m_engine->clearPlayNextTrack();
+                m_model->setTmpNextPath(m_engine->playNextTrack());
+                m_treeView->viewport()->update();
+                ToastNotification::show(this, "Play next removed",
+                    "media-skip-forward");
+            } else {
+                m_engine->setPlayNextTrack(node->path);
+                m_model->setTmpNextPath(m_engine->playNextTrack());
+                m_treeView->viewport()->update();
+                ToastNotification::show(this, "Play next set",
+                    "media-skip-forward");
+            }
+        });
+        menu.addSeparator();
 
         QAction *infoAction = menu.addAction(
             QIcon::fromTheme("document-properties"), "Information");

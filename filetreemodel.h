@@ -65,6 +65,7 @@ public:
 
     void setLoopState(int loopMode, const QString &loopPath);
     void setShuffleState(int shuffleMode, const QString &shufflePath);
+    void setTmpNextPath(const QString &path);
 
     void startMetadataLoading();
     void reloadMetadata(const QString &path);
@@ -84,6 +85,7 @@ private:
     QString m_loopPath;
     int m_shuffleMode = 0;
     QString m_shufflePath;
+    QString m_tmpNextPath;
 
     void buildRoot(const QString &rootPath);
     void populateNode(FileNode *node);
