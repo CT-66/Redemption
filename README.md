@@ -77,8 +77,7 @@ app icon.
 
 ## Usage
 
-Redemption looks for music in `~/Music`. This path is currently hardcoded —
-configurable root path is planned for a future release.
+Redemption looks for music in `~/Music` by default. This can be changed in the Settings.
 
 **Keyboard shortcuts:**
 
@@ -97,7 +96,6 @@ configurable root path is planned for a future release.
 
 ## Known Limitations
 
-- Music path is hardcoded to `~/Music`
 - Search index is built synchronously on first invoke (brief freeze on large
   libraries)
 
@@ -127,12 +125,12 @@ not currently planned.
 
 ## Planned
 
-- Configurable root music path
-- Remember last played track and position
-- Loop/shuffle state persistence
-- Bookmarks/favorites
-- Configurable keyboard shortcuts
-- Cross-platform support
+- [x] Configurable root music path
+- [ ] Remember last played track and position
+- [ ] Loop/shuffle state persistence
+- [ ] Bookmarks/favorites
+- [ ] Configurable keyboard shortcuts
+- [ ] Cross-platform support
 
 ## License
 

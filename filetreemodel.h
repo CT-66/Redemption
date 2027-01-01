@@ -48,6 +48,8 @@ public:
     explicit FileTreeModel(const QString &rootPath, QObject *parent = nullptr);
     ~FileTreeModel();
 
+    void setRootPath(const QString &rootPath);
+
     QModelIndex index(int row, int column, const QModelIndex &parent) const override;
     QModelIndex parent(const QModelIndex &child) const override;
     int rowCount(const QModelIndex &parent) const override;
@@ -82,6 +84,7 @@ private:
     int m_shuffleMode = 0;
     QString m_shufflePath;
 
+    void buildRoot(const QString &rootPath);
     void populateNode(FileNode *node);
     void sortChildren(FileNode *node);
     QModelIndex indexForNode(FileNode *node, const QString &path, const QModelIndex &parent) const;

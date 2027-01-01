@@ -21,7 +21,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     m_engine = new PlaybackEngine(this);
-    m_model  = new FileTreeModel(QDir::homePath() + "/Music", this);
+    m_model  = new FileTreeModel(musicRootPath(), this);
 
     setupUi();
 
@@ -75,7 +75,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     applySettings();
-    m_engine->setRootPath(QDir::homePath() + "/Music");
+    m_engine->setRootPath(musicRootPath());
     updateLoopIcon();
     updateShuffleIcon();
     updateButtonStates();
@@ -104,13 +104,14 @@ MainWindow::MainWindow(QWidget *parent)
     // });
     m_indexWatcher = new QFutureWatcher<void>(this);
     connect(m_indexWatcher, &QFutureWatcher<void>::finished, this, [this]() {
-        m_indexReady = true;
+        if (m_indexRebuildPending) {
+            m_indexRebuildPending = false;
+            startSearchIndexBuild();
+        } else {
+            m_indexReady = true;
+        }
     });
-
-    auto future = QtConcurrent::run([this]() {
-        buildSearchIndex();
-    });
-    m_indexWatcher->setFuture(future);
+    startSearchIndexBuild();
 
     QTimer::singleShot(0, this, [this]() {
         m_model->startMetadataLoading();
@@ -409,7 +410,7 @@ m_loopButton->setContextMenuPolicy(Qt::CustomContextMenu);
             m_engine->setShuffleMode(ShuffleMode::Directory);
                 m_engine->setShuffleTargetPath(m_engine->currentDirPath());
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -426,7 +427,7 @@ m_loopButton->setContextMenuPolicy(Qt::CustomContextMenu);
             m_engine->setLoopMode(LoopMode::None);
             m_engine->setShuffleMode(ShuffleMode::All);
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -546,7 +547,7 @@ m_loopButton->setContextMenuPolicy(Qt::CustomContextMenu);
             m_engine->setShuffleMode(ShuffleMode::Directory);
             m_engine->setShuffleTargetPath(m_engine->currentDirPath());
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -569,7 +570,7 @@ m_loopButton->setContextMenuPolicy(Qt::CustomContextMenu);
             m_engine->setShuffleMode(ShuffleMode::All);
             m_engine->setShuffleTargetPath("");
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -833,7 +834,7 @@ void MainWindow::onTreeItemActivated(const QModelIndex &index)
     m_engine->setCurrentDirPath(QFileInfo(node->path).absolutePath());
     m_engine->setManualChange(true);
 
-    QStringList fullQueue = m_model->collectAudioFiles(QDir::homePath() + "/Music");
+    QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
     int startIndex = fullQueue.indexOf(node->path);
     if (startIndex < 0)
         startIndex = 0;
@@ -1418,6 +1419,56 @@ void MainWindow::onCoverClicked()
     dialog.exec();
 }
 
+QString MainWindow::musicRootPath() const
+{
+    QSettings settings(configPath(), QSettings::IniFormat);
+    const QString stored = settings.value("library/path", "").toString();
+    if (stored.trimmed().isEmpty())
+        return QDir::homePath() + "/Music";
+    const QString path = resolveMusicPath(stored);
+    if (path.isEmpty() || !QFileInfo(path).isDir())
+        return QDir::homePath() + "/Music";
+    return path;
+}
+
+void MainWindow::startSearchIndexBuild()
+{
+    m_indexReady = false;
+    m_indexWatcher->setFuture(QtConcurrent::run([this]() {
+        buildSearchIndex();
+    }));
+}
+
+void MainWindow::setMusicLibraryRoot(const QString &path)
+{
+    m_engine->stop();
+    m_engine->setLoopMode(LoopMode::None);
+    m_engine->setLoopTargetPath("");
+    m_engine->setShuffleMode(ShuffleMode::Off);
+    m_engine->setShuffleTargetPath("");
+    m_engine->setManualChange(false);
+    m_engine->setRootPath(path);
+    m_engine->setCurrentDirPath(path);
+
+    updateNowPlaying(QString());
+    m_currentCover = QPixmap();
+    setControlsEnabled(false);
+    m_playButton->setIcon(QIcon::fromTheme("media-playback-start"));
+    updateLoopIcon();
+    updateShuffleIcon();
+
+    m_model->setRootPath(path);
+    m_model->startMetadataLoading();
+    m_treeView->viewport()->update();
+
+    if (m_indexWatcher->isRunning()) {
+        m_indexRebuildPending = true;
+        m_indexReady = false;
+    } else {
+        startSearchIndexBuild();
+    }
+}
+
 void MainWindow::applySettings()
 {
     QSettings settings(configPath(), QSettings::IniFormat);
@@ -1463,9 +1514,11 @@ void MainWindow::applySettings()
 
 void MainWindow::onSettingsClicked()
 {
+    const QString oldRoot = musicRootPath();
     SettingsDialog dialog(this);
     if (dialog.exec() == QDialog::Accepted) {
         QSettings settings(configPath(), QSettings::IniFormat);
+        settings.setValue("library/path", dialog.musicPath());
         settings.setValue("treeview/clean", dialog.cleanTree());
         settings.setValue("treeview/singleclick", dialog.singleClickExpand());
         settings.setValue("playback/gapless", dialog.gapless());
@@ -1475,6 +1528,8 @@ void MainWindow::onSettingsClicked()
         settings.setValue("font/family", dialog.selectedFont().family());
         settings.setValue("font/size", dialog.selectedFontSize());
         applySettings();
+        if (dialog.musicPath() != oldRoot)
+            setMusicLibraryRoot(dialog.musicPath());
     }
 }
 
@@ -1626,7 +1681,7 @@ void MainWindow::onShuffleClicked()
         m_engine->setShuffleTargetPath(m_engine->currentDirPath());
         {
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -1638,7 +1693,7 @@ void MainWindow::onShuffleClicked()
         m_engine->setShuffleTargetPath("");
         {
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -1667,7 +1722,7 @@ void MainWindow::onShuffleClicked()
 void MainWindow::buildSearchIndex()
 {
     m_searchIndex.clear();
-    QString root = QDir::homePath() + "/Music";
+    QString root = musicRootPath();
     QStringList files = m_model->collectAudioFiles(root);
     for (const QString &path : files) {
         TrackMetadata meta = MetadataReader::read(path);
@@ -1676,7 +1731,7 @@ void MainWindow::buildSearchIndex()
         r.displayName = meta.hasTitle ? meta.title : QFileInfo(path).fileName();
         r.artist = meta.hasArtist ? meta.artist : QString();
 
-        // relative path from ~/Music
+        // relative path from the music root
         QString relative = path;
         if (relative.startsWith(root + "/"))
             relative = relative.mid(root.length() + 1);
@@ -1698,7 +1753,7 @@ void MainWindow::buildSearchIndex()
 //             return;
 
 //         m_engine->setCurrentDirPath(QFileInfo(path).absolutePath());
-//         QStringList fullQueue = m_model->collectAudioFiles(QDir::homePath() + "/Music");
+//         QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
 //         int startIndex = fullQueue.indexOf(path);
 //         if (startIndex < 0) startIndex = 0;
 //         m_engine->playFrom(fullQueue, startIndex);
@@ -1883,7 +1938,7 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
             m_engine->setShuffleTargetPath(node->path);
             m_engine->setCurrentDirPath(node->path);
             QStringList fullQueue = m_model->collectAudioFiles(
-                QDir::homePath() + "/Music");
+                musicRootPath());
             QString current = m_engine->currentTrack();
             int idx = fullQueue.indexOf(current);
             m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -2031,7 +2086,7 @@ void MainWindow::onTreeContextMenu(const QPoint &pos)
                 m_engine->setShuffleTargetPath(node->path);
                 m_engine->setCurrentDirPath(node->path);
                 QStringList fullQueue = m_model->collectAudioFiles(
-                    QDir::homePath() + "/Music");
+                    musicRootPath());
                 QString current = m_engine->currentTrack();
                 int idx = fullQueue.indexOf(current);
                 m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -2181,7 +2236,7 @@ void MainWindow::playFromPath(const QString &path)
     if (path.isEmpty()) return;
 
     m_engine->setCurrentDirPath(QFileInfo(path).absolutePath());
-    QStringList fullQueue = m_model->collectAudioFiles(QDir::homePath() + "/Music");
+    QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
     int startIndex = fullQueue.indexOf(path);
     if (startIndex < 0) startIndex = 0;
 
@@ -2906,7 +2961,7 @@ if (m_playlistMode)
         m_engine->setLoopTargetPath("");
         m_engine->setShuffleMode(ShuffleMode::Directory);
         m_engine->setShuffleTargetPath(m_engine->currentDirPath());
-        QStringList fullQueue = m_model->collectAudioFiles(QDir::homePath() + "/Music");
+        QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
         QString current = m_engine->currentTrack();
         int idx = fullQueue.indexOf(current);
         m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
@@ -2928,7 +2983,7 @@ if (m_playlistMode)
         m_engine->setLoopTargetPath("");
         m_engine->setShuffleMode(ShuffleMode::All);
         m_engine->setShuffleTargetPath("");
-        QStringList fullQueue = m_model->collectAudioFiles(QDir::homePath() + "/Music");
+        QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
         QString current = m_engine->currentTrack();
         int idx = fullQueue.indexOf(current);
         m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);

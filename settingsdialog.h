@@ -12,6 +12,24 @@
 #include <QSpinBox>
 #include <QComboBox>
 #include <QStandardPaths>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QDir>
+#include <QFileInfo>
+
+inline QString resolveMusicPath(const QString &raw)
+{
+    QString path = raw.trimmed();
+    if (path.isEmpty())
+        return QString();
+    if (path == "~")
+        path = QDir::homePath();
+    else if (path.startsWith("~/"))
+        path = QDir::homePath() + path.mid(1);
+    return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+}
 
 class SettingsDialog : public QDialog
 {
@@ -31,6 +49,12 @@ public:
                 QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                 + "/Redemption/settings.ini",
                 QSettings::IniFormat);
+
+        m_musicPathEdit = new QLineEdit();
+        QString musicPath = settings.value("library/path", "").toString();
+        if (musicPath.trimmed().isEmpty())
+            musicPath = QDir::homePath() + "/Music";
+        m_musicPathEdit->setText(musicPath);
 
         m_cleanTree = new QCheckBox("Clean tree view (no branch lines)");
         m_cleanTree->setChecked(settings.value("treeview/clean", true).toBool());
@@ -63,12 +87,49 @@ public:
         m_fontSize->setValue(settings.value("font/size",
             QApplication::font().pointSize()).toInt());
 
+        QPushButton *browseMusicButton = new QPushButton("Browse...");
+        connect(browseMusicButton, &QPushButton::clicked, this, [this]() {
+            const QString current = resolveMusicPath(m_musicPathEdit->text());
+            const QString startDir = QFileInfo(current).isDir()
+                ? current : QDir::homePath();
+            const QString dir = QFileDialog::getExistingDirectory(
+                this, "Select music directory", startDir);
+            if (!dir.isEmpty())
+                m_musicPathEdit->setText(dir);
+        });
+
         QDialogButtonBox *buttons = new QDialogButtonBox(
             QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::accepted, this, [this]() {
+            const QString path = resolveMusicPath(m_musicPathEdit->text());
+            if (path.isEmpty()) {
+                QMessageBox::warning(this, "Invalid music directory",
+                    "Please enter a music directory path.");
+                return;
+            }
+            const QFileInfo info(path);
+            if (!info.exists() || !info.isDir()) {
+                QMessageBox::warning(this, "Invalid music directory",
+                    "\"" + path + "\" is not an existing directory.");
+                return;
+            }
+            if (!info.isReadable()) {
+                QMessageBox::warning(this, "Invalid music directory",
+                    "\"" + path + "\" is not readable.");
+                return;
+            }
+            m_musicPathEdit->setText(path);
+            QDialog::accept();
+        });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
         QVBoxLayout *layout = new QVBoxLayout(this);
+        layout->addWidget(new QLabel("Music directory:"));
+        QHBoxLayout *musicPathLayout = new QHBoxLayout();
+        musicPathLayout->addWidget(m_musicPathEdit);
+        musicPathLayout->addWidget(browseMusicButton);
+        layout->addLayout(musicPathLayout);
+        layout->addSpacing(12);
         layout->addWidget(new QLabel("Tree view style:"));
         layout->addWidget(m_cleanTree);
         layout->addSpacing(12);
@@ -111,9 +172,13 @@ public:
     }
     bool showQueue() const { return m_showQueue->isChecked(); }
     bool ambientMode() const { return m_ambientMode->isChecked(); }
+    QString musicPath() const {
+        return resolveMusicPath(m_musicPathEdit->text());
+    }
 
 private:
     QCheckBox *m_checkBox = nullptr;
+    QLineEdit *m_musicPathEdit = nullptr;
     QCheckBox *m_cleanTree = nullptr;
     QCheckBox *m_singleClickExpand = nullptr;
     QFontComboBox *m_fontCombo = nullptr;

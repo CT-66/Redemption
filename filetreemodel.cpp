@@ -67,12 +67,38 @@ static bool naturalLessThan(const QString &a, const QString &b)
 FileTreeModel::FileTreeModel(const QString &rootPath, QObject *parent)
     : QAbstractItemModel(parent)
 {
+    buildRoot(rootPath);
+}
+
+void FileTreeModel::buildRoot(const QString &rootPath)
+{
+    m_pathIndex.clear();
+    delete m_root;
     m_root = new FileNode();
     m_root->path = rootPath;
     m_root->displayName = rootPath;
     m_root->isDir = true;
 
     populateNode(m_root);
+}
+
+void FileTreeModel::setRootPath(const QString &rootPath)
+{
+    if (m_loaderThread) {
+        m_loaderThread->requestInterruption();
+        m_loaderThread->wait();
+        m_loaderThread->disconnect(this);
+        delete m_loaderThread;
+        m_loaderThread = nullptr;
+    }
+
+    beginResetModel();
+    m_loopMode = 0;
+    m_loopPath.clear();
+    m_shuffleMode = 0;
+    m_shufflePath.clear();
+    buildRoot(rootPath);
+    endResetModel();
 }
 
 FileTreeModel::~FileTreeModel()

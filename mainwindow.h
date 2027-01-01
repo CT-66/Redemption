@@ -134,12 +134,16 @@ private:
 
     QFutureWatcher<void> *m_indexWatcher = nullptr;
     bool m_indexReady = false;
+    bool m_indexRebuildPending = false;
 
     void applySettings();
     static QString configPath() {
         return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                + "/Redemption/settings.ini";
     }
+    QString musicRootPath() const;
+    void setMusicLibraryRoot(const QString &path);
+    void startSearchIndexBuild();
 
     void flashLabel(QWidget *label, const QString &text);
 
