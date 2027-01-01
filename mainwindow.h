@@ -79,6 +79,8 @@ private slots:
     void refreshPlaylistView(const QString &dirPath);
     void showLoopMenu(QToolButton *sourceBtn);
     void showShuffleMenu(QToolButton *sourceBtn);
+    void onMprisLoopStatusRequested(const QString &status);
+    void onMprisShuffleRequested(bool enabled);
 
 private:
     // engine
@@ -121,6 +123,7 @@ private:
     void updateNowPlaying(const QString &filePath);
 
     void setControlsEnabled(bool enabled);
+    void refreshLoopShuffleUi(bool refreshPlaylist);
 
     QSlider *m_volumeSlider  = nullptr;
     QLabel  *m_volumeLabel   = nullptr;

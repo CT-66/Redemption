@@ -52,11 +52,21 @@ public:
     // ShuffleMode shuffleMode() const { return m_shuffleMode; }
 
     // loop
-    void setLoopMode(LoopMode mode) { m_loopMode = mode; }
+    void setLoopMode(LoopMode mode) {
+        if (m_loopMode == mode)
+            return;
+        m_loopMode = mode;
+        emit loopModeChanged(mode);
+    }
     LoopMode loopMode() const { return m_loopMode; }
 
     // shuffle
-    void setShuffleMode(ShuffleMode mode) { m_shuffleMode = mode; }
+    void setShuffleMode(ShuffleMode mode) {
+        if (m_shuffleMode == mode)
+            return;
+        m_shuffleMode = mode;
+        emit shuffleModeChanged(mode);
+    }
     ShuffleMode shuffleMode() const { return m_shuffleMode; }
 
     // paths

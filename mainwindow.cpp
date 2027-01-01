@@ -30,6 +30,10 @@ MainWindow::MainWindow(QWidget *parent)
     resize(m_defaultWindowSize);
 
     m_mpris = new MprisPlayer(m_engine, this);
+    connect(m_mpris, &MprisPlayer::loopStatusRequested,
+            this, &MainWindow::onMprisLoopStatusRequested);
+    connect(m_mpris, &MprisPlayer::shuffleRequested,
+            this, &MainWindow::onMprisShuffleRequested);
 
 
     QSettings kdeglobals(QDir::homePath() + "/.config/kdeglobals", QSettings::IniFormat);
@@ -1719,6 +1723,125 @@ void MainWindow::onShuffleClicked()
         refreshPlaylistView(m_engine->currentDirPath());
 }
 
+void MainWindow::refreshLoopShuffleUi(bool refreshPlaylist)
+{
+    updateLoopIcon();
+    updateShuffleIcon();
+    if (m_playButton->isEnabled())
+        updateButtonStates();
+
+    m_model->setLoopState((int)m_engine->loopMode(),
+        m_engine->loopMode() == LoopMode::Track
+            ? m_engine->currentTrack()
+            : m_engine->loopTargetPath());
+    m_model->setShuffleState((int)m_engine->shuffleMode(),
+        m_engine->shuffleTargetPath());
+    m_treeView->viewport()->update();
+
+    if (refreshPlaylist && m_playlistMode)
+        refreshPlaylistView(m_engine->currentDirPath());
+}
+
+void MainWindow::onMprisLoopStatusRequested(const QString &status)
+{
+    if (m_mpris->loopStatus() == status)
+        return;
+
+    // Plasma cycles LoopStatus as None -> Playlist -> Track -> None.
+    // Map that to Redemption's track -> directory -> off cycle.
+    const LoopMode current = m_engine->loopMode();
+    LoopMode target = current;
+
+    if (status == "None") {
+        target = current == LoopMode::Track
+            ? LoopMode::Directory
+            : LoopMode::None;
+    } else if (status == "Track") {
+        if (current == LoopMode::Directory ||
+            current == LoopMode::DirectoryRecursive ||
+            current == LoopMode::Queue) {
+            target = LoopMode::None;
+        } else {
+            target = LoopMode::Track;
+        }
+    } else if (status == "Playlist") {
+        if (current == LoopMode::None)
+            target = LoopMode::Track;
+        else if (current == LoopMode::Track)
+            target = LoopMode::Directory;
+    }
+
+    if (target == current)
+        return;
+
+    bool shuffleReset = false;
+    auto disableShuffle = [&]() {
+        if (m_engine->shuffleMode() == ShuffleMode::Off)
+            return;
+        m_engine->setShuffleMode(ShuffleMode::Off);
+        m_engine->setShuffleTargetPath("");
+        m_engine->restoreQueue();
+        shuffleReset = true;
+        ToastNotification::show(this, "Shuffle disabled", "media-playlist-shuffle");
+    };
+
+    if (target == LoopMode::None) {
+        m_engine->setLoopMode(LoopMode::None);
+        m_engine->setLoopTargetPath("");
+        m_engine->restoreQueue();
+        ToastNotification::show(this, "Loop off", "media-playlist-repeat");
+    } else if (target == LoopMode::Track) {
+        disableShuffle();
+        m_engine->setLoopMode(LoopMode::Track);
+        m_engine->setLoopTargetPath(m_engine->currentTrack());
+        ToastNotification::show(this, "Looping track", "media-playlist-repeat-song");
+    } else if (target == LoopMode::Directory) {
+        disableShuffle();
+        m_engine->setLoopMode(LoopMode::Directory);
+        m_engine->setLoopTargetPath(m_engine->currentDirPath());
+        ToastNotification::show(this, "Looping directory", "media-playlist-repeat");
+    }
+
+    refreshLoopShuffleUi(shuffleReset);
+}
+
+void MainWindow::onMprisShuffleRequested(bool enabled)
+{
+    if (m_mpris->shuffle() == enabled)
+        return;
+
+    if (!enabled) {
+        m_engine->setShuffleMode(ShuffleMode::Off);
+        m_engine->setShuffleTargetPath("");
+        m_engine->restoreQueue();
+        ToastNotification::show(this, "Shuffle off", "media-playlist-shuffle");
+        refreshLoopShuffleUi(true);
+        return;
+    }
+
+    if (m_engine->loopMode() != LoopMode::None) {
+        m_engine->setLoopMode(LoopMode::None);
+        m_engine->setLoopTargetPath("");
+        ToastNotification::show(this, "Loop disabled", "media-playlist-repeat");
+    }
+
+    QString shuffleDir = m_engine->currentDirPath();
+    if (shuffleDir.isEmpty())
+        shuffleDir = musicRootPath();
+
+    m_engine->setShuffleMode(ShuffleMode::Directory);
+    m_engine->setShuffleTargetPath(shuffleDir);
+
+    QString current = m_engine->currentTrack();
+    if (!current.isEmpty()) {
+        QStringList fullQueue = m_model->collectAudioFiles(musicRootPath());
+        int idx = fullQueue.indexOf(current);
+        m_engine->playFrom(fullQueue, idx >= 0 ? idx : 0);
+    }
+
+    ToastNotification::show(this, "Shuffling directory", "media-playlist-shuffle");
+    refreshLoopShuffleUi(true);
+}
 
 void MainWindow::buildSearchIndex()
 {

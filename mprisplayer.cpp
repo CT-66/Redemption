@@ -14,6 +14,11 @@ MprisPlayer::MprisPlayer(PlaybackEngine *engine, QObject *parent)
     new MprisRootAdaptor(this);
     new MprisPlayerAdaptor(this, engine);
 
+    connect(m_engine, &PlaybackEngine::loopModeChanged, this,
+            [this](LoopMode) { updateLoopStatus(); });
+    connect(m_engine, &PlaybackEngine::shuffleModeChanged, this,
+            [this](ShuffleMode) { updateShuffle(); });
+
     QDBusConnection dbus = QDBusConnection::sessionBus();
     dbus.registerService("org.mpris.MediaPlayer2.Redemption");
     dbus.registerObject("/org/mpris/MediaPlayer2", this);
@@ -155,6 +160,54 @@ void MprisPlayer::updatePlaybackStatus() {
     QDBusConnection::sessionBus().send(signal);
 }
 
+QString MprisPlayer::loopStatus() const {
+    switch (m_engine->loopMode()) {
+    case LoopMode::None:
+        return "None";
+    case LoopMode::Track:
+        return "Track";
+    case LoopMode::Directory:
+    case LoopMode::DirectoryRecursive:
+    case LoopMode::Queue:
+        return "Playlist";
+    }
+    return "None";
+}
+
+bool MprisPlayer::shuffle() const {
+    return m_engine->shuffleMode() != ShuffleMode::Off;
+}
+
+void MprisPlayer::updateLoopStatus() {
+    QVariantMap changed;
+    changed["LoopStatus"] = loopStatus();
+
+    QDBusMessage signal = QDBusMessage::createSignal(
+        "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+        "PropertiesChanged");
+    signal << "org.mpris.MediaPlayer2.Player" << changed << QStringList();
+    QDBusConnection::sessionBus().send(signal);
+}
+
+void MprisPlayer::updateShuffle() {
+    QVariantMap changed;
+    changed["Shuffle"] = shuffle();
+
+    QDBusMessage signal = QDBusMessage::createSignal(
+        "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+        "PropertiesChanged");
+    signal << "org.mpris.MediaPlayer2.Player" << changed << QStringList();
+    QDBusConnection::sessionBus().send(signal);
+}
+
+void MprisPlayer::requestLoopStatus(const QString &status) {
+    emit loopStatusRequested(status);
+}
+
+void MprisPlayer::requestShuffle(bool enabled) {
+    emit shuffleRequested(enabled);
+}
+
 void MprisPlayer::updatePosition() {
     double pos = 0;
     mpv_get_property(m_engine->mpvHandle(), "time-pos", MPV_FORMAT_DOUBLE,
@@ -180,6 +233,16 @@ MprisPlayerAdaptor::MprisPlayerAdaptor(MprisPlayer *mpris,
 
 QString MprisPlayerAdaptor::playbackStatus() const {
     return m_engine->isPlaying() ? "Playing" : "Paused";
+}
+
+void MprisPlayerAdaptor::setLoopStatus(const QString &status) {
+    if (status != "None" && status != "Track" && status != "Playlist")
+        return;
+    m_mpris->requestLoopStatus(status);
+}
+
+void MprisPlayerAdaptor::setShuffle(bool enabled) {
+    m_mpris->requestShuffle(enabled);
 }
 
 double MprisPlayerAdaptor::volume() const {

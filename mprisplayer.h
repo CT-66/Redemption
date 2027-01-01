@@ -20,11 +20,19 @@ public:
     void updatePosition();
     QVariantMap metadata() const { return m_metadata; }
     void updateDuration(double duration);
+    QString loopStatus() const;
+    bool shuffle() const;
+    void updateLoopStatus();
+    void updateShuffle();
+    void requestLoopStatus(const QString &status);
+    void requestShuffle(bool enabled);
 
 signals:
     void propertiesChanged(const QString &interface,
                            const QVariantMap &changed,
                            const QStringList &invalidated);
+    void loopStatusRequested(const QString &status);
+    void shuffleRequested(bool enabled);
 
 private:
     PlaybackEngine *m_engine = nullptr;
@@ -85,12 +93,12 @@ public:
     explicit MprisPlayerAdaptor(MprisPlayer *mpris, PlaybackEngine *engine);
 
     QString playbackStatus() const;
-    QString loopStatus() const { return "None"; }
-    void setLoopStatus(const QString &) {}
+    QString loopStatus() const { return m_mpris->loopStatus(); }
+    void setLoopStatus(const QString &status);
     double rate() const { return 1.0; }
     void setRate(double) {}
-    bool shuffle() const { return false; }
-    void setShuffle(bool) {}
+    bool shuffle() const { return m_mpris->shuffle(); }
+    void setShuffle(bool enabled);
     QVariantMap metadata() const { return m_mpris->metadata(); }
     double volume() const;
     void setVolume(double vol);
